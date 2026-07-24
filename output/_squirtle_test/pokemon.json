@@ -1,0 +1,210 @@
+{
+  "metadata": {
+    "databaseVersion": "pilot-0.1",
+    "generatedAt": "2026-07-08T09:52:08.570100+00:00",
+    "source": "DittoBase",
+    "generatorVersion": "0.1",
+    "families": [
+      "squirtle"
+    ]
+  },
+  "pokemon": [
+    {
+      "id": "squirtle",
+      "displayName": "Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": null,
+      "battleForm": null,
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle.png",
+      "backgroundUrl": null,
+      "tags": []
+    },
+    {
+      "id": "squirtle_stamp_rally_expo_2025_starters_background",
+      "displayName": "Squirtle (Stamp Rally EXPO 2025 Starters Background)",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": null,
+      "battleForm": null,
+      "background": "Stamp Rally EXPO 2025 Starters",
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle.png",
+      "backgroundUrl": "https://assets.dittobase.com/go/backgrounds/lc-stamp-rally-2025-expo-2.png",
+      "tags": [
+        "Background"
+      ]
+    },
+    {
+      "id": "squirtle_stamp_rally_tokyo_koto_background",
+      "displayName": "Squirtle (Stamp Rally Tokyo Koto Background)",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": null,
+      "battleForm": null,
+      "background": "Stamp Rally Tokyo Koto",
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle.png",
+      "backgroundUrl": "https://assets.dittobase.com/go/backgrounds/lc-stamp-rally-2026-tokyo-koto.png",
+      "tags": [
+        "Background"
+      ]
+    },
+    {
+      "id": "squirtle_go_fest_2025_dark_skies_background",
+      "displayName": "Dynamax Squirtle (GO Fest 2025 Dark Skies Background)",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": null,
+      "battleForm": "Dynamax",
+      "background": "GO Fest 2025 Dark Skies",
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle.png",
+      "backgroundUrl": "https://assets.dittobase.com/go/backgrounds/sb-go-fest-2025-dark-skies.png",
+      "tags": [
+        "Dynamax",
+        "Background"
+      ]
+    },
+    {
+      "id": "squirtle_dynamax",
+      "displayName": "Dynamax Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": null,
+      "battleForm": "Dynamax",
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": false,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle.png",
+      "backgroundUrl": null,
+      "tags": [
+        "Dynamax"
+      ]
+    },
+    {
+      "id": "squirtle_yamask",
+      "displayName": "Yamask Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": "Yamask",
+      "battleForm": null,
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle-fall-2019.png",
+      "backgroundUrl": null,
+      "tags": [
+        "Costume"
+      ]
+    },
+    {
+      "id": "squirtle_party_hat",
+      "displayName": "Party Hat Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": "Party Hat",
+      "battleForm": null,
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle-jan-2020.png",
+      "backgroundUrl": null,
+      "tags": [
+        "Costume"
+      ]
+    },
+    {
+      "id": "squirtle_visor",
+      "displayName": "Visor Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": "Visor",
+      "battleForm": null,
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle-spring-2020.png",
+      "backgroundUrl": null,
+      "tags": [
+        "Costume"
+      ]
+    },
+    {
+      "id": "squirtle_sunglasses",
+      "displayName": "Sunglasses Squirtle",
+      "family": {
+        "id": "squirtle",
+        "name": "Squirtle"
+      },
+      "species": "Squirtle",
+      "pokedexNumber": 7,
+      "form": null,
+      "regionalForm": null,
+      "costume": "Sunglasses",
+      "battleForm": null,
+      "background": null,
+      "status": "Released",
+      "shinyAvailable": true,
+      "spriteUrl": "https://assets.dittobase.com/go/pokemon/7-squirtle-summer-2018.png",
+      "backgroundUrl": null,
+      "tags": [
+        "Costume"
+      ]
+    }
+  ]
+}
