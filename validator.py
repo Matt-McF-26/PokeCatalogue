@@ -53,6 +53,30 @@ FORBIDDEN_FIELDS = {"quantity", "count", "stock", "inventory"}
 VALID_ID_RE = re.compile(r"^[a-z0-9_]+$")
 
 
+def validate_registry(id_registry: dict[str, str]) -> list[str]:
+    """Validate immutable source-key to permanent-ID mappings."""
+    errors: list[str] = []
+    seen_ids: dict[str, str] = {}
+    for source_key, entry_id in id_registry.items():
+        if not isinstance(source_key, str) or not source_key:
+            errors.append("Registry contains an empty or non-string source key.")
+        if not isinstance(entry_id, str) or not VALID_ID_RE.match(entry_id):
+            errors.append(
+                f"Registry mapping '{source_key}' has invalid permanent ID "
+                f"'{entry_id}'. Existing mappings are immutable; use an explicit "
+                "ID migration instead of automatic cleaning."
+            )
+            continue
+        if entry_id in seen_ids and seen_ids[entry_id] != source_key:
+            errors.append(
+                f"Registry ID '{entry_id}' is assigned to both "
+                f"'{seen_ids[entry_id]}' and '{source_key}'."
+            )
+        else:
+            seen_ids[entry_id] = source_key
+    return errors
+
+
 def validate_entries(
     entries: list[dict[str, Any]],
 ) -> tuple[bool, list[str], list[str]]:

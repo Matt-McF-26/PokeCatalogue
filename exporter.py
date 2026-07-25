@@ -9,6 +9,8 @@ if validation fails."
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -22,7 +24,13 @@ GENERATOR_VERSION = "0.1"
 SOURCE = "DittoBase"
 
 # Internal fields used during processing; must not appear in the output.
-_INTERNAL_FIELDS = {"_source_slug", "_isMega", "_correctionApplied"}
+_INTERNAL_FIELDS = {
+    "_source_slug",
+    "_source_key",
+    "_source_type",
+    "_isMega",
+    "_correctionApplied",
+}
 
 
 def _strip_internal(entry: dict[str, Any]) -> dict[str, Any]:
@@ -37,6 +45,8 @@ def export(
     generator_warnings: list[str],
     families: list[str],
     output_dir: Path | None = None,
+    write_catalogue: bool = True,
+    change_summary: Any | None = None,
 ) -> None:
     """
     Write all output files.
@@ -52,8 +62,9 @@ def export(
     out = output_dir or OUTPUT_DIR
     out.mkdir(parents=True, exist_ok=True)
 
-    _write_pokemon_json(entries, families, out)
-    _write_id_registry(id_registry, out)
+    if write_catalogue:
+        _write_pokemon_json(entries, families, out)
+        _write_id_registry(id_registry, out)
     _write_validation_report(
         entries,
         families,
@@ -61,11 +72,15 @@ def export(
         validation_warnings,
         generator_warnings,
         out,
+        change_summary,
     )
 
     print(f"\nOutput written to: {out.resolve()}")
-    print(f"  pokemon.json       ({len(entries)} entries)")
-    print(f"  idRegistry.json    ({len(id_registry)} IDs)")
+    if write_catalogue:
+        print(f"  pokemon.json       ({len(entries)} entries)")
+        print(f"  idRegistry.json    ({len(id_registry)} IDs)")
+    else:
+        print("  No catalogue changes detected.")
     print(f"  validation-report.md")
 
 
@@ -96,21 +111,38 @@ def _write_pokemon_json(
         },
         "pokemon": stripped,
     }
-    (out / "pokemon.json").write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    _atomic_write_json(out / "pokemon.json", payload)
 
 
 def _write_id_registry(id_registry: dict[str, str], out: Path) -> None:
     """
-    idRegistry.json maps each allocated ID to itself (keyed by ID).
-    When display names change in future runs, the registry prevents ID churn.
+    idRegistry.json maps stable source keys to permanent catalogue IDs.
     """
-    (out / "idRegistry.json").write_text(
-        json.dumps(id_registry, indent=2, ensure_ascii=False, sort_keys=True),
-        encoding="utf-8",
+    _atomic_write_json(out / "idRegistry.json", id_registry, sort_keys=True)
+
+
+def _atomic_write_json(path: Path, payload: Any, sort_keys: bool = False) -> None:
+    text = json.dumps(
+        payload, indent=2, ensure_ascii=False, sort_keys=sort_keys
     )
+    _atomic_write_text(path, text)
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Stage a file beside its destination and atomically replace that file."""
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temp_name, path)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _write_validation_report(
@@ -120,14 +152,42 @@ def _write_validation_report(
     validation_warnings: list[str],
     generator_warnings: list[str],
     out: Path,
+    change_summary: Any | None = None,
 ) -> None:
     lines: list[str] = [
-        "# Pilot Validation Report",
+        "# Catalogue Validation Report",
         f"\nGenerated: {datetime.now(timezone.utc).isoformat()}",
         f"Families: {', '.join(sorted(families))}",
         f"Total entries: {len(entries)}",
         "",
     ]
+
+    if change_summary is not None:
+        lines += [
+            "## Reconciliation Summary",
+            "",
+            f"- Previous catalogue entries: {change_summary.previous_catalogue_entries}",
+            f"- Scraped entries: {change_summary.scraped_entries}",
+            f"- Manual entries: {change_summary.manual_entries}",
+            f"- Added: {len(change_summary.added)}",
+            f"- Updated: {len(change_summary.updated)}",
+            f"- Unchanged: {len(change_summary.unchanged)}",
+            f"- Retained missing: {len(change_summary.retained_missing)}",
+            f"- Scoped preserved: {len(change_summary.scoped_preserved)}",
+            f"- Duplicate conflicts: {len(change_summary.duplicate_conflicts)}",
+            f"- Validation failures: {change_summary.validation_failures}",
+            f"- Final catalogue size: {change_summary.final_catalogue_size}",
+            "",
+        ]
+        for heading, values in (
+            ("Added entries", change_summary.added),
+            ("Updated entries", change_summary.updated),
+            ("Retained-missing entries", change_summary.retained_missing),
+        ):
+            if values:
+                lines += [f"### {heading}", ""]
+                lines.extend(f"- `{value}`" for value in values)
+                lines.append("")
 
     # ------------------------------------------------------------------
     # Per-family counts and entry lists
@@ -345,6 +405,4 @@ def _write_validation_report(
         lines.append("None.")
     lines.append("")
 
-    (out / "validation-report.md").write_text(
-        "\n".join(lines), encoding="utf-8"
-    )
+    _atomic_write_text(out / "validation-report.md", "\n".join(lines))

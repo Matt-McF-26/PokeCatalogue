@@ -40,6 +40,7 @@ import exporter
 import normaliser
 import ditto_parser as pg_parser
 import validator
+import reconciler
 
 PILOT_FAMILIES = ["bulbasaur", "cubone", "pikachu"]
 
@@ -124,19 +125,132 @@ GEN1_SPECIES = [
 
 
 ID_REGISTRY_PATH = Path(__file__).parent / "output" / "idRegistry.json"
+MANUAL_ENTRIES_PATH = Path(__file__).parent / "manualEntries.json"
 
 
-def load_id_registry() -> dict[str, str]:
+def load_id_registry(path: Path = ID_REGISTRY_PATH) -> dict[str, str]:
     """Load the existing ID registry, or return an empty dict."""
-    if ID_REGISTRY_PATH.exists():
-        return json.loads(ID_REGISTRY_PATH.read_text(encoding="utf-8"))
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
     return {}
 
 
+def _print_change_summary(summary: reconciler.ChangeSummary) -> None:
+    print("\nReconciliation summary:")
+    for label, value in (
+        ("Previous catalogue entries", summary.previous_catalogue_entries),
+        ("Scraped entries", summary.scraped_entries),
+        ("Manual entries", summary.manual_entries),
+        ("Added", len(summary.added)),
+        ("Updated", len(summary.updated)),
+        ("Unchanged", len(summary.unchanged)),
+        ("Retained missing", len(summary.retained_missing)),
+        ("Scoped preserved", len(summary.scoped_preserved)),
+        ("Duplicate conflicts", len(summary.duplicate_conflicts)),
+        ("Validation failures", summary.validation_failures),
+        ("Final catalogue size", summary.final_catalogue_size),
+    ):
+        print(f"  {label}: {value}")
+    for label, values in (
+        ("Added", summary.added),
+        ("Updated", summary.updated),
+        ("Retained missing", summary.retained_missing),
+    ):
+        if values:
+            print(f"  {label} entries: {', '.join(values)}")
 
-def generate_slugs(slugs: list[str], force: bool, label: str = "all") -> None:
+
+def _reconcile_validate_export(
+    scraped_entries: list[dict],
+    id_registry: dict[str, str],
+    registry_before: dict[str, str],
+    scope: reconciler.RunScope,
+    families: list[str],
+    generator_warnings: list[str],
+    output_dir: Path,
+    manual_entries_path: Path,
+) -> None:
+    previous, load_errors = reconciler.load_previous_catalogue(
+        output_dir / "pokemon.json",
+        require_existing=not scope.full,
+    )
+    previous_identity_errors = reconciler.validate_previous_registry_mappings(
+        previous, id_registry
+    )
+    manual_entries, manual_errors = reconciler.load_manual_entries(
+        manual_entries_path, id_registry
+    )
+    result = reconciler.reconcile(
+        scraped_entries, previous, manual_entries, id_registry, scope
+    )
+    _, validation_errors, validation_warnings = validator.validate_entries(
+        result.entries
+    )
+    errors = list(
+        dict.fromkeys(
+            load_errors
+            + previous_identity_errors
+            + manual_errors
+            + result.errors
+            + validator.validate_registry(id_registry)
+            + validation_errors
+        )
+    )
+    result.summary.validation_failures = len(errors)
+    _print_change_summary(result.summary)
+
+    if errors:
+        print("\nValidation FAILED:")
+        for error in errors:
+            print(f"  ERROR: {error}")
+    else:
+        print(f"\nValidation passed. {len(result.entries)} entries OK.")
+    if validation_warnings:
+        print(f"\n{len(validation_warnings)} validation warning(s):")
+        for warning in validation_warnings:
+            print(f"  WARNING: {warning}")
+
+    changed = (
+        reconciler.meaningful_catalogue_changed(previous, result.entries)
+        or registry_before != id_registry
+    )
+    catalogue_families = sorted(
+        {
+            entry.get("family", {}).get("id")
+            for entry in result.entries
+            if isinstance(entry.get("family"), dict)
+            and isinstance(entry.get("family", {}).get("id"), str)
+        }
+    )
+    try:
+        exporter.export(
+            entries=result.entries,
+            id_registry=id_registry,
+            validation_errors=errors,
+            validation_warnings=validation_warnings,
+            generator_warnings=generator_warnings,
+            families=catalogue_families,
+            output_dir=output_dir,
+            write_catalogue=changed,
+            change_summary=result.summary,
+        )
+    except RuntimeError as exc:
+        print(f"\n{exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
+
+def generate_slugs(
+    slugs: list[str],
+    force: bool,
+    label: str = "all",
+    output_dir: Path | None = None,
+    manual_entries_path: Path = MANUAL_ENTRIES_PATH,
+) -> None:
     """Run the full pipeline for a direct list of DittoBase slugs."""
-    id_registry = load_id_registry()
+    out = output_dir or exporter.OUTPUT_DIR
+    id_registry = load_id_registry(out / "idRegistry.json")
+    registry_before = dict(id_registry)
     all_entries: list[dict] = []
     generator_warnings: list[str] = []
 
@@ -182,41 +296,28 @@ def generate_slugs(slugs: list[str], force: bool, label: str = "all") -> None:
 
     print(f"\n  → Direct slug total: {len(all_entries)} entries")
 
-    print(f"\n{'='*60}")
-    print("Validating catalogue…")
-    print(f"{'='*60}")
-
-    is_valid, errors, val_warnings = validator.validate_entries(all_entries)
-
-    if errors:
-        print("\nValidation FAILED:")
-        for e in errors:
-            print(f"  ERROR: {e}")
-    else:
-        print(f"Validation passed. {len(all_entries)} entries OK.")
-
-    if val_warnings:
-        print(f"\n{len(val_warnings)} validation warning(s):")
-        for w in val_warnings:
-            print(f"  WARNING: {w}")
-
-    try:
-        exporter.export(
-            entries=all_entries,
-            id_registry=id_registry,
-            validation_errors=errors,
-            validation_warnings=val_warnings,
-            generator_warnings=generator_warnings,
-            families=[label],
-        )
-    except RuntimeError as exc:
-        print(f"\n{exc}", file=sys.stderr)
-        sys.exit(1)
+    _reconcile_validate_export(
+        all_entries,
+        id_registry,
+        registry_before,
+        reconciler.RunScope(full=(label == "all"), roots=tuple(slugs)),
+        [label],
+        generator_warnings,
+        out,
+        manual_entries_path,
+    )
 
 
-def generate(families: list[str], force: bool) -> None:
+def generate(
+    families: list[str],
+    force: bool,
+    output_dir: Path | None = None,
+    manual_entries_path: Path = MANUAL_ENTRIES_PATH,
+) -> None:
     """Run the full pipeline for the given families."""
-    id_registry = load_id_registry()
+    out = output_dir or exporter.OUTPUT_DIR
+    id_registry = load_id_registry(out / "idRegistry.json")
+    registry_before = dict(id_registry)
     all_entries: list[dict] = []
     generator_warnings: list[str] = []
 
@@ -303,42 +404,16 @@ def generate(families: list[str], force: bool) -> None:
             "DittoBase in future, re-run the generator to pick it up."
         )
 
-    # ------------------------------------------------------------------
-    # 4. Validate
-    # ------------------------------------------------------------------
-    print(f"\n{'='*60}")
-    print("Validating catalogue…")
-    print(f"{'='*60}")
-
-    is_valid, errors, val_warnings = validator.validate_entries(all_entries)
-
-    if errors:
-        print("\nValidation FAILED:")
-        for e in errors:
-            print(f"  ERROR: {e}")
-    else:
-        print(f"Validation passed. {len(all_entries)} entries OK.")
-
-    if val_warnings:
-        print(f"\n{len(val_warnings)} validation warning(s):")
-        for w in val_warnings:
-            print(f"  WARNING: {w}")
-
-    # ------------------------------------------------------------------
-    # 5. Export (blocked if validation failed)
-    # ------------------------------------------------------------------
-    try:
-        exporter.export(
-            entries=all_entries,
-            id_registry=id_registry,
-            validation_errors=errors,
-            validation_warnings=val_warnings,
-            generator_warnings=generator_warnings,
-            families=families,
-        )
-    except RuntimeError as exc:
-        print(f"\n{exc}", file=sys.stderr)
-        sys.exit(1)
+    _reconcile_validate_export(
+        all_entries,
+        id_registry,
+        registry_before,
+        reconciler.RunScope(full=False, roots=tuple(families)),
+        families,
+        generator_warnings,
+        out,
+        manual_entries_path,
+    )
 
 
 def main() -> None:
@@ -376,6 +451,18 @@ def main() -> None:
         action="store_true",
         help="Force re-download from DittoBase (bypass local cache).",
     )
+    ap.add_argument(
+        "--output-dir",
+        type=Path,
+        default=exporter.OUTPUT_DIR,
+        help="Output directory (useful for isolated test runs).",
+    )
+    ap.add_argument(
+        "--manual-entries",
+        type=Path,
+        default=MANUAL_ENTRIES_PATH,
+        help="Path to the version-controlled manual entries JSON file.",
+    )
 
     args = ap.parse_args()
 
@@ -383,7 +470,13 @@ def main() -> None:
 
     if args.all:
         slugs = downloader.get_all_pokedex_slugs(force=force)
-        generate_slugs(slugs, force, label="all")
+        generate_slugs(
+            slugs,
+            force,
+            label="all",
+            output_dir=args.output_dir,
+            manual_entries_path=args.manual_entries,
+        )
     else:
         if args.pilot:
             families = PILOT_FAMILIES
@@ -394,7 +487,12 @@ def main() -> None:
         else:
             ap.error("Please provide --pilot, --family, --generation 1, or --all.")
 
-        generate(families, force)
+        generate(
+            families,
+            force,
+            output_dir=args.output_dir,
+            manual_entries_path=args.manual_entries,
+        )
 
 
 if __name__ == "__main__":

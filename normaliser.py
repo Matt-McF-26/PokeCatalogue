@@ -333,17 +333,10 @@ def assign_id(
     """
     candidate = clean_id_token(candidate)
 
-    # Existing stable ID for this source key.
-    # If an early registry stored a now-invalid ID containing hyphens, migrate it
-    # to the cleaned candidate so validation can pass. This only affects IDs that
-    # were never valid under the schema.
+    # Existing stable IDs are immutable. Validation rejects a historical
+    # invalid ID; changing one requires an explicit migration.
     if source_key in id_registry:
-        existing = id_registry[source_key]
-        cleaned_existing = clean_id_token(existing)
-        if existing != cleaned_existing:
-            id_registry[source_key] = candidate
-            return candidate
-        return existing
+        return id_registry[source_key]
 
     # Check if candidate ID is already allocated to a *different* source key
     allocated_ids = {clean_id_token(v) for v in id_registry.values()}
@@ -474,6 +467,8 @@ def normalise_page(
             is_regional=bool(parsed["regionalForm"]),
         ),
         "_source_slug": slug,   # internal – stripped before export
+        "_source_key": base_source_key,
+        "_source_type": "dittobase",
         "_isMega": parsed["isMega"],  # internal – for accurate validation
         "_correctionApplied": None,  # internal – stripped before export
     }
@@ -545,6 +540,8 @@ def normalise_page(
                 is_regional=bool(parsed["regionalForm"]),
             ),
             "_source_slug": slug,
+            "_source_key": bg_source_key,
+            "_source_type": "dittobase",
             "_isMega": parsed["isMega"],
             "_correctionApplied": correction_applied,
         }
